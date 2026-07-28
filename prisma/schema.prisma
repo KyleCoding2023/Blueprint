@@ -1,0 +1,269 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String      @id @default(cuid())
+  name       String
+  portfolios Portfolio[]
+  createdAt  DateTime    @default(now())
+}
+
+model Portfolio {
+  id            String              @id @default(cuid())
+  userId        String
+  user          User                @relation(fields: [userId], references: [id])
+  name          String
+  buyingPower   Decimal             @default(0)
+  settings      PortfolioSettings?
+  holdings      Holding[]
+  transactions  Transaction[]
+  snapshots     PortfolioSnapshot[]
+  committeeRuns CommitteeRun[]
+  screenshots   UploadedScreenshot[]
+  watchlist     WatchlistItem[]
+  alerts        AlertRule[]
+  createdAt     DateTime             @default(now())
+}
+
+model PortfolioSettings {
+  id               String    @id @default(cuid())
+  portfolioId      String    @unique
+  portfolio        Portfolio @relation(fields: [portfolioId], references: [id])
+  riskTolerance    String
+  horizon          String
+  maxPosition      Float
+  maxSector        Float
+  cashReserve      Float
+  speculativeLimit Float
+  benchmark        String
+  timezone         String    @default("America/Chicago")
+  plainEnglish     Boolean   @default(true)
+}
+
+model Asset {
+  id              String                @id @default(cuid())
+  ticker          String                @unique
+  company         String
+  assetType       String
+  sector          String?
+  holdings        Holding[]
+  transactions    Transaction[]
+  recommendations StockRecommendation[]
+  opportunities   Opportunity[]
+  watchlists      WatchlistItem[]
+}
+
+model Holding {
+  id           String            @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio         @relation(fields: [portfolioId], references: [id])
+  assetId      String
+  asset        Asset             @relation(fields: [assetId], references: [id])
+  shares       Decimal
+  averageCost  Decimal
+  manualPrice  Decimal?
+  archivedAt   DateTime?
+  snapshots    HoldingSnapshot[]
+
+  @@unique([portfolioId, assetId])
+}
+
+model Transaction {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id])
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id])
+  type        String
+  shares      Decimal
+  price       Decimal
+  totalValue  Decimal
+  fees        Decimal   @default(0)
+  occurredAt  DateTime
+  source      String
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model PortfolioSnapshot {
+  id           String              @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio           @relation(fields: [portfolioId], references: [id])
+  scheduledFor DateTime
+  kind         String
+  status       String
+  totalValue   Decimal?
+  createdAt    DateTime            @default(now())
+  holdings     HoldingSnapshot[]
+  benchmarks   BenchmarkSnapshot[]
+
+  @@unique([portfolioId, scheduledFor])
+}
+
+model HoldingSnapshot {
+  id          String            @id @default(cuid())
+  snapshotId  String
+  snapshot    PortfolioSnapshot @relation(fields: [snapshotId], references: [id])
+  holdingId   String
+  holding     Holding           @relation(fields: [holdingId], references: [id])
+  shares      Decimal
+  price       Decimal?
+  marketValue Decimal?
+}
+
+model BenchmarkSnapshot {
+  id         String            @id @default(cuid())
+  snapshotId String
+  snapshot   PortfolioSnapshot @relation(fields: [snapshotId], references: [id])
+  symbol     String
+  value      Decimal
+  asOf       DateTime
+}
+
+model CommitteeRun {
+  id              String                @id @default(cuid())
+  portfolioId     String
+  portfolio       Portfolio             @relation(fields: [portfolioId], references: [id])
+  status          String
+  stance          String?
+  confidence      Float?
+  frozenReport    Json?
+  rulesVersion    String
+  createdAt       DateTime              @default(now())
+  opinions        CommitteeOpinion[]
+  recommendations StockRecommendation[]
+  outcomes        DecisionOutcome[]
+}
+
+model CommitteeOpinion {
+  id         String       @id @default(cuid())
+  runId      String
+  run        CommitteeRun @relation(fields: [runId], references: [id])
+  role       String
+  vote       String
+  confidence Float
+  reason     String
+  concern    String
+}
+
+model StockRecommendation {
+  id         String          @id @default(cuid())
+  runId      String
+  run        CommitteeRun    @relation(fields: [runId], references: [id])
+  assetId    String
+  asset      Asset           @relation(fields: [assetId], references: [id])
+  rating     String
+  confidence Float
+  composite  Float
+  scores     ScoreBreakdown?
+}
+
+model ScoreBreakdown {
+  id               String              @id @default(cuid())
+  recommendationId String              @unique
+  recommendation   StockRecommendation @relation(fields: [recommendationId], references: [id])
+  valuation        Float
+  momentum         Float
+  quality          Float
+  risk             Float
+  details          Json
+}
+
+model Opportunity {
+  id       String   @id @default(cuid())
+  assetId  String
+  asset    Asset    @relation(fields: [assetId], references: [id])
+  category String
+  rank     Int
+  score    Float
+  asOf     DateTime
+}
+
+model NewsArticle {
+  id          String   @id @default(cuid())
+  headline    String
+  source      String
+  sourceUrl   String
+  publishedAt DateTime
+  category    String
+  sentiment   String
+  summary     String
+  metadata    Json?
+}
+
+model DecisionOutcome {
+  id              String       @id @default(cuid())
+  runId           String
+  run             CommitteeRun @relation(fields: [runId], references: [id])
+  horizon         String
+  status          String
+  assetReturn     Float?
+  benchmarkReturn Float?
+  drawdown        Float?
+  evaluatedAt     DateTime?
+}
+
+model UploadedScreenshot {
+  id          String                 @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio              @relation(fields: [portfolioId], references: [id])
+  privatePath String
+  status      String
+  createdAt   DateTime               @default(now())
+  extractions ScreenshotExtraction[]
+}
+
+model ScreenshotExtraction {
+  id           String             @id @default(cuid())
+  screenshotId String
+  screenshot   UploadedScreenshot @relation(fields: [screenshotId], references: [id])
+  fields       Json
+  confidence   Float
+  status       String
+}
+
+model WatchlistItem {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id])
+  assetId     String
+  asset       Asset     @relation(fields: [assetId], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@unique([portfolioId, assetId])
+}
+
+model AlertRule {
+  id          String    @id @default(cuid())
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id])
+  type        String
+  threshold   Float
+  active      Boolean   @default(true)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  action     String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+}
+
+model IntegrationStatus {
+  id          String    @id @default(cuid())
+  provider    String    @unique
+  tier        String
+  status      String
+  lastSuccess DateTime?
+  lastError   String?
+}
